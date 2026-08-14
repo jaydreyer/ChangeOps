@@ -48,7 +48,8 @@ RDS-managed administrator credential out of ECS:
    Paste the exact contents from the reviewed `main` checkout, save, and exit. Do not depend on
    internet access or persistent storage. Compare `sha256sum scripts/bootstrap_database_roles.sql`
    there with the checksum from the reviewed `main` checkout before executing it.
-2. In CloudShell, confirm the account and retrieve the non-secret outputs:
+2. Before opening the VPC environment, confirm the account and retrieve the non-secret outputs in
+   a regular CloudShell environment or the AWS console:
 
    ```bash
    aws sts get-caller-identity
@@ -59,23 +60,23 @@ RDS-managed administrator credential out of ECS:
 
    Stop unless `public` is `false` and the account is the reviewed portfolio account.
 3. Install the PostgreSQL 17 client if the CloudShell image does not already provide `psql`.
-   Retrieve the AWS-managed administrator secret into shell variables without printing it:
+   Because the VPC environment has no AWS API path, retrieve only the administrator password in a
+   separate browser tab using **Secrets Manager** -> the RDS-managed secret -> **Retrieve secret
+   value**. Paste only the `password` field at the masked prompt below; do not copy the full JSON:
 
    ```bash
-   admin_secret_arn="PASTE_TERRAFORM_OUTPUT_database_admin_secret_arn"
-   admin_secret="$(aws secretsmanager get-secret-value \
-     --secret-id "${admin_secret_arn}" \
-     --query SecretString --output text)"
-   export PGUSER="$(jq -r .username <<<"${admin_secret}")"
-   export PGPASSWORD="$(jq -r .password <<<"${admin_secret}")"
+   export PGUSER="changeops_admin"
    export PGHOST="PASTE_PRIVATE_DATABASE_ENDPOINT"
    export PGPORT=5432
    export PGDATABASE=changeops
    export PGSSLMODE=require
+   read -s -p "Paste RDS admin password, then press Enter: " PGPASSWORD
+   echo
+   export PGPASSWORD
+   psql -c 'SELECT current_user, current_database();'
    ```
-4. Generate two distinct high-entropy passwords and store them temporarily in mode-`0600` JSON
-   files. Run the reviewed role script and paste the matching value at each masked `\password`
-   prompt:
+4. Generate two distinct high-entropy passwords in an approved password manager. Run the reviewed
+   role script and paste the matching value at each masked `\password` prompt:
 
    ```bash
    psql --file scripts/bootstrap_database_roles.sql
@@ -84,13 +85,13 @@ RDS-managed administrator credential out of ECS:
    The script creates fixed `changeops_schema_owner` and `changeops_runtime` roles, transfers
    schema ownership to the migration role, removes runtime DDL authority, and establishes only
    the required DML/default privileges.
-5. Put `{"username":"changeops_schema_owner","password":"..."}` in the migration secret and
+5. In a separate AWS console tab, put
+   `{"username":"changeops_schema_owner","password":"..."}` in the migration secret and
    `{"username":"changeops_runtime","password":"..."}` in the runtime secret. Populate the model
    provider secret and optional dedicated Jira/Confluence secrets using the shapes in the
    infrastructure runbook. Never use customer or production-enterprise credentials.
-6. Test both non-administrative credentials over TLS, unset `PGPASSWORD`, clear the administrator
-   JSON variable, securely remove temporary files, close CloudShell, and delete its VPC
-   environment.
+6. Test both non-administrative credentials over TLS, run `unset PGPASSWORD`, close CloudShell, and
+   delete its VPC environment.
 
 ## Configure protected deployment
 

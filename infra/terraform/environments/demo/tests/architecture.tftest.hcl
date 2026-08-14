@@ -120,6 +120,14 @@ run "adr_0022_off_state" {
   }
 
   assert {
+    condition = alltrue([
+      for parameter in aws_db_parameter_group.postgres17.parameter :
+      parameter.name != "rds.force_ssl" || parameter.apply_method == "pending-reboot"
+    ])
+    error_message = "The static rds.force_ssl parameter must use pending-reboot so Terraform converges after creation."
+  }
+
+  assert {
     condition     = aws_ecs_task_definition.application.cpu == "1024" && aws_ecs_task_definition.application.memory == "2048"
     error_message = "The application task must retain the approved 1 vCPU / 2 GiB size."
   }
